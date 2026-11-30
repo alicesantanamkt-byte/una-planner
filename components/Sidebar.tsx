@@ -28,6 +28,7 @@ const groups = [
       {label:"Sugestões de uso",href:"/app/assets/matches"}
     ]
   },
+  {label:"Inteligência de conteúdo",href:"/app/intelligence",icon:"◇",children:[]},
   {label:"Configurações", href:"/app/settings", icon:"⚙", children:[]}
 ];
 
