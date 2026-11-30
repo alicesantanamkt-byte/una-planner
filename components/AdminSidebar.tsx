@@ -8,6 +8,7 @@ const items = [
   {label:"Clientes",href:"/admin/clients",icon:"◎"},
   {label:"Calendários",href:"/admin/import",icon:"▣"},
   {label:"Motor",href:"/admin/suggestions",icon:"◇"},
+  {label:"Inteligência de conteúdo",href:"/admin/intelligence",icon:"◇"},
   {label:"Alertas",href:"/admin/alerts",icon:"!"},
 ];
 
