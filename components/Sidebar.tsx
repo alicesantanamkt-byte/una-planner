@@ -15,10 +15,9 @@ const groups = [
     ]
   },
   {
-    label:"Produção", href:"/app/suggestions", icon:"◫",
+    label:"Produção", href:"/app/tasks", icon:"◫",
     children:[
       {label:"O que gravar",href:"/app/tasks"},
-      {label:"Sugestões",href:"/app/suggestions"},
       {label:"Microcaptações",href:"/app/microcaptures"}
     ]
   },
