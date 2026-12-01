@@ -1,0 +1,9 @@
+"use client";
+import {useState,useTransition} from "react";
+import {acceptSuggestion} from "../suggestions/actions";
+type Item={id:string;title:string;start:string;end:string};
+const time=(v:string)=>new Intl.DateTimeFormat("pt-BR",{timeZone:"America/Sao_Paulo",hour:"2-digit",minute:"2-digit"}).format(new Date(v));
+export function RecordingBatch({items}:{items:Item[]}){
+ const [pending,startTransition]=useTransition(),[message,setMessage]=useState(""),[confirm,setConfirm]=useState(false);
+ return <article className="notice-soft" style={{marginTop:12}}><strong>{new Intl.DateTimeFormat("pt-BR",{timeZone:"America/Sao_Paulo",weekday:"long",day:"2-digit",month:"2-digit"}).format(new Date(items[0].start))} · {time(items[0].start)} – {time(items[items.length-1].end)}</strong><p>{items.length} conteúdos em sequência</p><ul>{items.map(i=><li key={i.id}>{time(i.start)} · {i.title}</li>)}</ul>{!confirm?<button type="button" disabled={pending} className="btn btn-soft" onClick={()=>setConfirm(true)}>Confirmar bloco</button>:<><p>Confirma todos os horários acima? Cada vídeo terá seu compromisso na agenda.</p><button type="button" disabled={pending} className="btn btn-primary" onClick={()=>startTransition(async()=>{let count=0;for(const i of items){try{const r=await acceptSuggestion(i.id);if(!r?.ok){setMessage(count+" confirmado(s). "+(r?.message||"Não foi possível continuar."));return;}count++;}catch{setMessage(count+" confirmado(s). Não foi possível continuar.");return;}}setMessage(count+" gravações confirmadas.");setConfirm(false);})}>{pending?"Confirmando...":"Sim, confirmar todos"}</button><button type="button" className="btn btn-soft" disabled={pending} onClick={()=>setConfirm(false)}>Cancelar</button></>}{message&&<p role="status">{message}</p>}</article>;
+}
