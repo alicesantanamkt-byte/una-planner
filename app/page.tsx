@@ -9,5 +9,5 @@ export default function Landing(){
       <Link className="btn btn-primary" href="/login">Entrar</Link>
       <Link className="btn btn-soft" href="/onboarding">Testar onboarding</Link>
     </div>
-  </main>
+  <footer style={{marginTop:32,display:"flex",gap:16,flexWrap:"wrap",fontSize:13}}><a href="/privacidade">Política de privacidade</a><a href="/termos">Termos de serviço</a></footer></main>
 }
