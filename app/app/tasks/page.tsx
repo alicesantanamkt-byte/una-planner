@@ -1,71 +1,38 @@
-import { AppShell } from "@/components/AppShell";
-import { createServerSupabaseClient } from "@/lib/supabase/server";
-import { redirect } from "next/navigation";
-
-export const dynamic = "force-dynamic";
-
-function formatDate(value:string | null){
-  if(!value) return "Sem data";
-  return new Intl.DateTimeFormat("pt-BR",{day:"2-digit",month:"2-digit",year:"numeric",timeZone:"America/Sao_Paulo"}).format(new Date(value));
-}
-
-function formatTone(format:string|null){
-  const value=String(format||"").toLowerCase();
-  if(value.includes("reel")) return "pill pill-warm";
-  if(value.includes("b-roll")||value.includes("broll")) return "pill pill-olive";
-  return "pill";
-}
-
-function needsRecording(format:string|null){
-  const value=String(format||"").trim().toLowerCase();
-  if(!value) return true;
-  const nonRecording=["carrossel","carousel","post estático","post estatico","estático","estatico","arte","texto","imagem","foto"];
-  return !nonRecording.some(term=>value.includes(term));
-}
-
-export default async function Tasks(){
-  const supabase = await createServerSupabaseClient();
-  if(!supabase) return <AppShell><h1>Configure o Supabase.</h1></AppShell>;
-  const {data:authData} = await supabase.auth.getUser();
-  if(!authData.user) redirect("/login");
-  const {data:client} = await supabase.from("clients").select("id").eq("user_id",authData.user.id).single();
-  if(!client) redirect("/onboarding");
-
-  const {data:rawItems} = await supabase
-    .from("content_items")
-    .select("id,title,format,publish_at,estimated_minutes,preferred_location,status")
-    .eq("client_id",client.id)
-    .in("status",["pending","planned"])
-    .order("publish_at",{ascending:true,nullsFirst:false})
-    .limit(100);
-
-  const items=(rawItems||[]).filter((item:any)=>needsRecording(item.format)).slice(0,60);
-  const excludedCount=(rawItems||[]).length-items.length;
-
-  return <AppShell>
-    <div className="page-head">
-      <div>
-        <div className="eyebrow">Produção</div>
-        <h1>O que gravar</h1>
-        <p className="sub">Sua fila de produção, organizada pela data de publicação.</p>
-      </div>
-    </div>
-
-    <div className="card production-card" style={{marginTop:22}}>
-      <div className="section-head"><h3>Próximos conteúdos</h3><span className="pill">{items.length} para gravar</span></div>
-      {excludedCount>0 && <div className="meta" style={{marginBottom:10}}>{excludedCount} conteúdo(s) sem necessidade clara de gravação foram deixados fora desta fila.</div>}
-      {items.length===0 && <div className="empty-state">Nenhum conteúdo pendente para gravação.</div>}
-      <div className="production-list">
-        {items.map((item:any,index:number)=><div className="production-row" key={item.id}>
-          <div className="production-index">{String(index+1).padStart(2,"0")}</div>
-          <div className="production-main">
-            <div className="production-tags"><span className={formatTone(item.format)}>{item.format || "Conteúdo"}</span></div>
-            <strong>{item.title}</strong>
-            <div className="meta">{item.estimated_minutes || 15} min{item.preferred_location ? ` · ${item.preferred_location}` : ""}</div>
-          </div>
-          <div className="production-date"><span>publica</span><strong>{formatDate(item.publish_at)}</strong></div>
-        </div>)}
-      </div>
-    </div>
-  </AppShell>;
+import Link from "next/link";
+import {AppShell} from "@/components/AppShell";
+import {createServerSupabaseClient} from "@/lib/supabase/server";
+import {redirect} from "next/navigation";
+import {needsRecording} from "@/lib/production";
+import {requestRecalculation} from "../suggestions/actions";
+import {SuggestionActions} from "../suggestions/SuggestionActions";
+import {changeProduction} from "./actions";
+export const dynamic="force-dynamic";
+const day=(v:string)=>new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Sao_Paulo",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(v));
+const time=(v:string)=>new Intl.DateTimeFormat("pt-BR",{timeZone:"America/Sao_Paulo",day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}).format(new Date(v));
+const shift=(m:string,n:number)=>new Date(Date.UTC(Number(m.slice(0,4)),Number(m.slice(5))-1+n,1)).toISOString().slice(0,7);
+export default async function Tasks({searchParams}:{searchParams:Promise<{month?:string;view?:string;basis?:string;item?:string;calc?:string;count?:string}>}){
+ const db=await createServerSupabaseClient();if(!db)return <AppShell><p>Banco indisponível.</p></AppShell>;const {data:{user}}=await db.auth.getUser();if(!user)redirect("/login");const {data:c}=await db.from("clients").select("id").eq("user_id",user.id).single();if(!c)redirect("/onboarding");
+ const p=await searchParams,now=new Date(),today=day(now.toISOString()),current=today.slice(0,7),m=p.month&&/^\d{4}-(0[1-9]|1[0-2])$/.test(p.month)?p.month:current,basis=p.basis==="recording"?"recording":"publication",view=p.view==="list"?"list":"calendar";
+ const [cr,sr]=await Promise.all([db.from("content_items").select("id,title,format,publish_at,estimated_minutes,preferred_location,status,production_state,metadata_json").eq("client_id",c.id).order("publish_at"),db.from("suggested_slots").select("id,content_item_id,start_datetime,end_datetime,status,reason_json,score").eq("client_id",c.id).in("status",["suggested","accepted","rejected"]).order("start_datetime")]);
+ if(cr.error||sr.error)return <AppShell><p>Não foi possível carregar a produção.</p></AppShell>;
+ const items=(cr.data||[]).filter(x=>needsRecording(x.format)),slots=sr.data||[];
+ const accepted=(id:string)=>slots.find(s=>s.content_item_id===id&&s.status==="accepted");
+ const suggested=(id:string)=>slots.filter(s=>s.content_item_id===id&&s.status==="suggested"&&new Date(s.start_datetime)>now&&!slots.some(r=>r.content_item_id===id&&r.status==="rejected"&&r.start_datetime===s.start_datetime));
+ const active=items.filter(x=>x.production_state!=="archived");
+ const dateOf=(x:typeof items[number])=>basis==="recording"?(accepted(x.id)||suggested(x.id)[0])?.start_datetime:x.publish_at;
+ const monthItems=active.filter(x=>{const d=dateOf(x);return d&&day(d).slice(0,7)===m;});
+ const old=active.filter(x=>x.production_state==="pending"&&x.publish_at&&day(x.publish_at)<today&&!accepted(x.id));
+ const archived=items.filter(x=>x.production_state==="archived");
+ const unscheduled=active.filter(x=>x.production_state==="pending"&&(!x.publish_at||(basis==="recording"&&!dateOf(x)))&&!old.some(o=>o.id===x.id));
+ const href=(o:Record<string,string>={})=>"/app/tasks?"+new URLSearchParams({month:m,basis,view,...o}).toString();
+ const first=new Date(m+"-01T12:00:00Z"),n=new Date(Date.UTC(first.getUTCFullYear(),first.getUTCMonth()+1,0)).getUTCDate(),offset=(first.getUTCDay()+6)%7;
+ const status=(x:typeof items[number])=>x.production_state==="recorded"?"Gravado":accepted(x.id)?"Agendado":"A gravar";
+ const pill=(x:typeof items[number])=>x.production_state==="recorded"?"pill pill-ok":accepted(x.id)?"pill pill-olive":"pill pill-warn";
+ const details=(x:typeof items[number])=>{const a=accepted(x.id),ss=suggested(x.id),dev=x.metadata_json?.development;return <article className="card" key={x.id} style={{marginTop:12}} id={"item-"+x.id}><div className="section-head"><span className={pill(x)}>{x.production_state==="archived"?"Arquivado":status(x)}</span><span className="pill">{x.format||"Vídeo"}</span></div><h3>{x.title}</h3><p className="meta">Publicação: {x.publish_at?time(x.publish_at):"Sem data"} · {x.estimated_minutes||15} min{x.preferred_location?" · "+x.preferred_location:""}</p><details><summary className="btn btn-soft">Abrir roteiro e desenvolvimento</summary>{dev&&Object.keys(dev).length?Object.entries(dev).map(([k,v])=><div key={k} style={{marginTop:12}}><strong>{k}</strong><p style={{whiteSpace:"pre-wrap",overflowWrap:"anywhere"}}>{String(v)}</p></div>):<p className="meta">O roteiro não foi armazenado na importação anterior. Reimporte a planilha original com a coluna de desenvolvimento ou roteiro.</p>}</details>{x.production_state==="pending"&&<div style={{marginTop:14}}>{a?<p><strong>Gravação confirmada: </strong>{time(a.start_datetime)} – {time(a.end_datetime)}</p>:ss.length?ss.map(s=><div key={s.id} className="notice-soft" style={{marginTop:8}}><strong>Horário sugerido: {time(s.start_datetime)} – {time(s.end_datetime)}</strong><p className="meta">{Array.isArray(s.reason_json?.reasons)?s.reason_json.reasons.join(" · "):"Janela sugerida pelo motor de agenda."}</p><SuggestionActions id={s.id} status={s.status}/></div>):<p className="meta">Sem sugestão disponível. Use Recalcular horários; conteúdos vencidos não recebem sugestões automáticas.</p>}</div>}<div style={{display:"flex",gap:8,flexWrap:"wrap",marginTop:12}}>{x.production_state==="pending"&&<form action={changeProduction.bind(null,x.id,"recorded")}><button className="btn btn-primary">Marcar como gravado</button></form>}{x.production_state!=="pending"&&<form action={changeProduction.bind(null,x.id,"pending")}><button className="btn btn-soft">Restaurar para gravação</button></form>}</div>{x.production_state!=="archived"&&<details style={{marginTop:12}}><summary className="btn btn-soft">Excluir da fila de gravação</summary><p className="meta">Arquiva este conteúdo sem apagar o planejamento. Se houver gravação futura no Google Agenda, ela será cancelada.</p><form action={changeProduction.bind(null,x.id,"archived")}><button className="btn btn-soft">Confirmar arquivamento</button></form></details>}</article>};
+ const selected=active.find(x=>x.id===p.item);
+ return <AppShell><div className="page-head"><div><div className="eyebrow">Produção</div><h1>O que gravar</h1><p className="sub">Roteiros, agenda e decisões de gravação no mesmo lugar.</p></div><form action={requestRecalculation}><button className="btn btn-primary">Recalcular horários</button></form></div>{p.calc&&<p role="status" className="notice-soft">{p.calc==="ok"?p.count+" sugestões calculadas.":p.calc==="error"?"Não foi possível calcular.":p.calc==="empty"?"Nenhum conteúdo pendente com data.":"Nenhuma janela compatível encontrada."}</p>}
+ <div className="home-stats">{[["A gravar",monthItems.filter(x=>status(x)==="A gravar").length],["Agendados",monthItems.filter(x=>status(x)==="Agendado").length],["Gravados",monthItems.filter(x=>status(x)==="Gravado").length]].map(([label,count])=><div className="card stat-card" key={label}><div className="stat-number">{count}</div><div className="stat-label">{label}</div></div>)}</div>
+ <div className="card" style={{marginTop:16}}><div className="section-head" style={{flexWrap:"wrap",gap:8}}><div className="month-nav"><Link className="btn btn-soft" href={href({month:shift(m,-1)})}>←</Link><strong>{first.toLocaleDateString("pt-BR",{month:"long",year:"numeric",timeZone:"UTC"})}</strong><Link className="btn btn-soft" href={href({month:shift(m,1)})}>→</Link></div><Link className="btn btn-soft" href={href({month:current})}>Hoje</Link></div><div style={{display:"flex",gap:8,flexWrap:"wrap",margin:"12px 0"}}><Link className={"btn "+(view==="calendar"?"btn-primary":"btn-soft")} href={href({view:"calendar"})}>Calendário</Link><Link className={"btn "+(view==="list"?"btn-primary":"btn-soft")} href={href({view:"list"})}>Lista</Link><Link className={"btn "+(basis==="publication"?"btn-primary":"btn-soft")} href={href({basis:"publication"})}>Por publicação</Link><Link className={"btn "+(basis==="recording"?"btn-primary":"btn-soft")} href={href({basis:"recording"})}>Por gravação</Link></div>{view==="calendar"?<div style={{overflowX:"auto"}}><div style={{minWidth:560}}><div className="calendar-weekdays">{["Seg","Ter","Qua","Qui","Sex","Sáb","Dom"].map(d=><div key={d}>{d}</div>)}</div><div className="calendar-grid">{Array.from({length:Math.ceil((offset+n)/7)*7},(_,i)=>{const d=i-offset+1,key=m+"-"+String(d).padStart(2,"0");return d<1||d>n?<div className="calendar-cell muted" key={i}/>:<div className="calendar-cell" key={i}><div className="calendar-day">{d}</div>{monthItems.filter(x=>day(dateOf(x)!)===key).map(x=><Link key={x.id} className="month-chip reel" href={href({item:x.id})+"#item-"+x.id} style={{display:"block"}}><span>{status(x)}{basis==="recording"&&!accepted(x.id)?" · sugerido":""}</span><strong>{x.title}</strong></Link>)}</div>})}</div></div></div>:monthItems.map(x=><div key={x.id}>{details(x)}</div>)}
+ {!monthItems.length&&<p className="meta">Nenhum vídeo nesta visualização do mês.</p>}</div>{view==="calendar"&&selected&&details(selected)}
+ {old.length>0&&<details className="card" style={{marginTop:16}}><summary>Pendências anteriores ({old.length})</summary>{old.map(details)}</details>}{unscheduled.length>0&&<details className="card" style={{marginTop:16}}><summary>Sem data de {basis==="recording"?"gravação":"publicação"} ({unscheduled.length})</summary>{unscheduled.map(details)}</details>}{archived.length>0&&<details className="card" style={{marginTop:16}}><summary>Arquivados ({archived.length})</summary>{archived.map(details)}</details>}</AppShell>;
 }
