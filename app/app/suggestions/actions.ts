@@ -28,13 +28,16 @@ async function getOwnedSuggestion(id:string){
 
 export async function acceptSuggestion(id:string){
   const suggestion = await getOwnedSuggestion(id);
-  if(suggestion.status !== "suggested" || (suggestion as any).content_items?.production_state!=="pending" || new Date(suggestion.start_datetime)<=new Date()) return;
+  if(suggestion.status==="accepted")return {ok:true};
+  if(suggestion.status !== "suggested" || (suggestion as any).content_items?.production_state!=="pending" || new Date(suggestion.start_datetime)<=new Date()) return {ok:false,message:"Sugestão não está mais disponível. Recalcule os horários."};
 
   const admin = createAdminSupabaseClient();
   if(!admin) throw new Error("Configuração interna indisponível.");
 
-  const {data:already}=await admin.from("suggested_slots").select("id").eq("content_item_id",suggestion.content_item_id).eq("status","accepted").limit(1);if(already?.length)return;
+  const {data:already}=await admin.from("suggested_slots").select("id").eq("content_item_id",suggestion.content_item_id).eq("status","accepted").limit(1);if(already?.length)return {ok:false,message:"Este conteúdo já tem outro horário confirmado."};
   try {
+  const {data:busy,error:busyError}=await admin.from("suggested_slots").select("id").eq("client_id",suggestion.client_id).eq("status","accepted").lt("start_datetime",suggestion.end_datetime).gt("end_datetime",suggestion.start_datetime);if(busyError)throw busyError;if(busy?.length)return {ok:false,message:"Já existe uma gravação neste horário."};
+  const {data:events,error:eventCheck}=await admin.from("calendar_events").select("external_id,metadata_json").eq("client_id",suggestion.client_id).lt("start_datetime",suggestion.end_datetime).gt("end_datetime",suggestion.start_datetime);if(eventCheck)throw eventCheck;if(events?.some(e=>e.metadata_json?.suggestion_id!==suggestion.id&&e.external_id!=="una"+suggestion.id.replace(/-/g,"")))return {ok:false,message:"Existe um compromisso neste horário. Recalcule os horários."};
   const calendar = await getClientGoogleCalendar(suggestion.client_id);
   let googleEventId:string|null = null;
 
@@ -68,6 +71,7 @@ export async function acceptSuggestion(id:string){
     }
   }
 
+  if(!calendar){const {error}=await admin.from("calendar_events").upsert({client_id:suggestion.client_id,source:"manual",external_id:suggestion.id,title:"Gravação UNA · "+((suggestion as any).content_items?.title||"Conteúdo"),start_datetime:suggestion.start_datetime,end_datetime:suggestion.end_datetime,protected:true,capture_allowed:false,metadata_json:{created_by_una:true,suggestion_id:suggestion.id}},{onConflict:"client_id,source,external_id"});if(error)throw error;}
   const {error:updateError} = await admin
     .from("suggested_slots")
     .update({status:"accepted",google_event_id:googleEventId})
