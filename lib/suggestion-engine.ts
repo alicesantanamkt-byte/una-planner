@@ -5,7 +5,7 @@ type ContentRow = {
   id:string; title:string; publish_at:string | null; estimated_minutes:number; preferred_location:string | null;
 };
 type EventRow = { start_datetime:string; end_datetime:string; location:string | null; protected:boolean | null; };
-type ClientRoutine = { work_start_time?:string|null; work_end_time?:string|null; active_weekdays?:number[]|null; };
+type ClientRoutine = { work_start_time?:string|null; work_end_time?:string|null; active_weekdays?:number[]|null; recording_mode?:string|null; };
 type SuggestionOptions = {
   rejectedPairs?:Set<string>;
   rejectedTimesByContent?:Map<string,Date[]>;
@@ -61,7 +61,7 @@ export function generateSuggestions(
       const candidateStart=new Date(slot.start.getTime()+used*60000);
       const candidateEnd=new Date(candidateStart.getTime()+duration*60000);
       const publish=new Date(content.publish_at!);
-      if(candidateStart>=publish || candidateEnd>slot.end) continue;
+      if(candidateEnd>publish || candidateEnd>slot.end) continue;
       if(rejectedPairs.has(rejectionKey(content.id,candidateStart))) continue;
       if(isNearRejectedTime(content.id,candidateStart,options)) continue;
 
@@ -78,6 +78,7 @@ export function generateSuggestions(
         daysBeforePublish:daysBefore,matchesPreferredPeriod:true,matchesRecordingMode:true,protected:slot.protected
       },0);
 
+      if(scored && routine.recording_mode==="block" && used>0){scored.score=Math.min(100,scored.score+15);scored.reasons.push("gravação em sequência com outros conteúdos");}
       if(scored && (!best || scored.score>best.score)){
         best={...scored,content,slot,index,candidateStart,duration};
       }
