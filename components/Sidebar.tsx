@@ -1,6 +1,7 @@
 'use client';
 
 import Link from "next/link";
+import { logout } from "@/app/login/actions";
 import { usePathname } from "next/navigation";
 
 const groups = [
@@ -64,6 +65,7 @@ export function Sidebar({isAdmin=false}:{isAdmin?:boolean}){
         </div>}
       </div>)}
       {isAdmin&&<Link href="/admin" className="nav-parent"><span className="nav-icon" aria-hidden="true">↗</span><span>Área administrativa</span></Link>}
+      <form action={logout} style={{margin:0}}><button type="submit" className="nav-parent" style={{display:"flex",alignItems:"center",gap:10,width:"100%",padding:"11px 12px",background:"transparent",border:0,color:"#fff",font:"inherit",fontSize:12,cursor:"pointer",textAlign:"left"}}><span className="nav-icon" aria-hidden="true">↪</span><span>Sair da conta</span></button></form>
     </nav>
 
     <div className="sidebar-footer">
