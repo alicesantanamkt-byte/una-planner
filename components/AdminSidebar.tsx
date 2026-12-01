@@ -8,7 +8,7 @@ const items = [
   {label:"Clientes",href:"/admin/clients",icon:"◎"},
   {label:"Calendários",href:"/admin/import",icon:"▣"},
   {label:"Motor",href:"/admin/suggestions",icon:"◇"},
-  {label:"Inteligência de conteúdo",href:"/admin/intelligence",icon:"◇"},
+  {label:"Inteligência",href:"/admin/intelligence",icon:"◇"},
   {label:"Alertas",href:"/admin/alerts",icon:"!"},
 ];
 
@@ -26,6 +26,7 @@ export function AdminSidebar(){
         <span className="admin-nav-icon">{item.icon}</span>
         <span>{item.label}</span>
       </Link>)}
+      <Link href="/app"><span className="admin-nav-icon" aria-hidden="true">↗</span><span>Meu painel de cliente</span></Link>
     </nav>
     <div className="admin-sidebar-foot">
       <div className="admin-badge">UNA</div>
