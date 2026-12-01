@@ -20,6 +20,7 @@ function formatDateTime(value?:string|null){
 }
 
 export function GoogleCalendarCard({connected,lastSyncedAt,autoSyncEnabled=true,watchExpiration}:Props) {
+  const [disconnecting,setDisconnecting]=useState(false);
   const [syncing,setSyncing] = useState(false);
   const [message,setMessage] = useState("");
   const [lastSync,setLastSync] = useState(lastSyncedAt || null);
@@ -73,8 +74,8 @@ export function GoogleCalendarCard({connected,lastSyncedAt,autoSyncEnabled=true,
 
   async function disconnect(){
     if(!confirm("Desconectar o Google Agenda do UNA Planner?")) return;
-    const result = await fetch("/api/google/calendar/disconnect",{method:"POST"});
-    if(result.ok) window.location.reload();
+    setDisconnecting(true);setMessage("");
+    try{const result=await fetch("/api/google/calendar/disconnect",{method:"POST",signal:AbortSignal.timeout(30000)});const data=await result.json();if(result.ok&&data.ok){window.location.reload();return;}setMessage(data.error||"Não foi possível desconectar.");}catch{setMessage("Não foi possível desconectar. Tente novamente.");}finally{setDisconnecting(false);}
   }
 
   return <div className="card" style={{marginTop:18}}>
@@ -94,13 +95,13 @@ export function GoogleCalendarCard({connected,lastSyncedAt,autoSyncEnabled=true,
       <a className="btn btn-primary" href="/api/google/calendar/connect">Conectar Google Agenda</a>
     ) : (
       <div style={{display:"flex",gap:10,alignItems:"center",flexWrap:"wrap"}}>
-        <button className="btn btn-primary" disabled={syncing} onClick={()=>sync(false)}>
+        <button className="btn btn-primary" disabled={syncing||disconnecting} onClick={()=>sync(false)}>
           {syncing ? "Sincronizando..." : "Sincronizar agora"}
         </button>
-        <button className="btn btn-soft" onClick={disconnect}>Desconectar</button>
+        <button type="button" className="btn btn-soft" disabled={disconnecting||syncing} onClick={disconnect}>{disconnecting?"Desconectando...":"Desconectar"}</button>
         <span className="pill pill-ok">conectado</span>
       </div>
     )}
-    {message && <p className="meta">{message}</p>}
+    {message && <p role="status" className="meta">{message}</p>}
   </div>;
 }

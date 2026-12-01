@@ -82,3 +82,13 @@ a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,te
   .month-layout .calendar-grid,.month-layout .calendar-weekdays{min-width:700px}
   .usage-card,.suggestion-card,.micro-card{box-shadow:none}
 }
+
+/* Intelligence */
+.intelligence-layout{align-items:start}
+.intelligence-layout section>h2{margin:0 0 12px}
+.intelligence-layout form label{display:block;margin:12px 0}
+.intelligence-layout textarea{min-height:90px}
+.intelligence-empty{grid-template-columns:1fr;max-width:900px}
+.intelligence-empty>section:last-child{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
+.intelligence-empty>section:last-child>.card{margin-top:0!important}
+@media(max-width:850px){.intelligence-empty>section:last-child{grid-template-columns:1fr}}

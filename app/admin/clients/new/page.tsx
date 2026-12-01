@@ -42,6 +42,8 @@ export default async function NewClientPage({searchParams}:{searchParams:SearchP
           </label>
         </div>
 
+        <label>Contexto estratégico (opcional)<textarea name="intelligenceContext" maxLength={2000} placeholder="Serviços, público, diferenciais, objetivos de conteúdo..."/></label>
+        <p className="meta">O sistema cria as primeiras perguntas automaticamente a partir do segmento e do contexto informado.</p>
         <div className="notice-soft">
           <strong>Como funciona</strong>
           <span>Ao cadastrar, o UNA envia um convite por e-mail. A cliente abre o link, cria a própria senha e segue para o onboarding da rotina.</span>

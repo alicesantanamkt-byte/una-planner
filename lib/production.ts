@@ -1,0 +1,1 @@
+export function needsRecording(format:string|null){const v=String(format||"").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");return !["carrossel","carousel","estatico","arte","texto","imagem","foto"].some(x=>v.includes(x));}

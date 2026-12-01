@@ -1,6 +1,7 @@
 'use client';
 
 import Link from "next/link";
+import { logout } from "@/app/login/actions";
 import { usePathname } from "next/navigation";
 
 const groups = [
@@ -14,10 +15,9 @@ const groups = [
     ]
   },
   {
-    label:"Produção", href:"/app/suggestions", icon:"◫",
+    label:"Produção", href:"/app/tasks", icon:"◫",
     children:[
       {label:"O que gravar",href:"/app/tasks"},
-      {label:"Sugestões",href:"/app/suggestions"},
       {label:"Microcaptações",href:"/app/microcaptures"}
     ]
   },
@@ -28,10 +28,11 @@ const groups = [
       {label:"Sugestões de uso",href:"/app/assets/matches"}
     ]
   },
+  {label:"Inteligência",href:"/app/intelligence",icon:"◇",children:[]},
   {label:"Configurações", href:"/app/settings", icon:"⚙", children:[]}
 ];
 
-export function Sidebar(){
+export function Sidebar({isAdmin=false}:{isAdmin?:boolean}){
   const pathname = usePathname();
 
   function exactActive(href:string){
@@ -62,6 +63,8 @@ export function Sidebar(){
           >{child.label}</Link>)}
         </div>}
       </div>)}
+      {isAdmin&&<Link href="/admin" className="nav-parent"><span className="nav-icon" aria-hidden="true">↗</span><span>Área administrativa</span></Link>}
+      <form action={logout} style={{margin:0}}><button type="submit" className="nav-parent" style={{display:"flex",alignItems:"center",gap:10,width:"100%",padding:"11px 12px",background:"transparent",border:0,color:"#fff",font:"inherit",fontSize:12,cursor:"pointer",textAlign:"left"}}><span className="nav-icon" aria-hidden="true">↪</span><span>Sair da conta</span></button></form>
     </nav>
 
     <div className="sidebar-footer">
