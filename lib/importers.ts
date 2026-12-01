@@ -6,6 +6,7 @@ export type ImportedContent = {
   publishAt?: string;
   estimatedMinutes?: number;
   preferredLocation?: string;
+  development?: Record<string,string>;
 };
 
 function normalizeKey(value:unknown){
@@ -119,7 +120,7 @@ export function parseSpreadsheet(buffer:ArrayBuffer):ImportedContent[]{
   const headerRowIndex = findHeaderRow(matrix);
   const headers = matrix[headerRowIndex] || [];
 
-  const titleIndex = columnIndex(headers,TITLE_PATTERNS);
+  const titleIndex = headers.findIndex(h=>["titulo","tema","assunto","pauta"].includes(normalizeKey(h)))>=0?headers.findIndex(h=>["titulo","tema","assunto","pauta"].includes(normalizeKey(h))):columnIndex(headers,TITLE_PATTERNS);
   const formatIndex = columnIndex(headers,FORMAT_PATTERNS);
   const dateIndex = columnIndex(headers,DATE_PATTERNS);
   const locationIndex = columnIndex(headers,LOCATION_PATTERNS);
@@ -139,7 +140,8 @@ export function parseSpreadsheet(buffer:ArrayBuffer):ImportedContent[]{
       format: format || undefined,
       publishAt: toIsoDate(cell(row,dateIndex)),
       estimatedMinutes: Number.isFinite(duration) && duration > 0 ? duration : 15,
-      preferredLocation: location || undefined
+      preferredLocation: location || undefined,
+      development:Object.fromEntries(headers.map((h,i)=>[asText(h),asText(row[i])]).filter(([h,v],i)=>h&&v&&/roteiro|desenvolvimento|copy|legenda|gancho|cta|orienta|gravacao|texto na tela|slide|conteudo|briefing/i.test(normalizeKey(h))&&!["tema","titulo"].includes(normalizeKey(h))))
     };
   }).filter(item=>item.title);
 }
