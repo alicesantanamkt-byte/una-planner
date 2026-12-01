@@ -27,8 +27,10 @@ export async function replenishIntelligence(clientId:string,context?:string){
  const parsed=JSON.parse(response.output_text);
  generated=parsed.questions.filter((x:Question)=>validCategory(x.category)&&typeof x.prompt==="string"&&x.prompt.trim().length>0&&x.prompt.length<=1000&&Array.isArray(x.options)&&(x.options.length===0||(x.options.length>=3&&x.options.length<=5&&new Set(x.options).size===x.options.length&&x.options.every(o=>typeof o==="string"&&o.trim().length>0&&o.length<=250))));
  }catch{mode="fallback";generated=starter;}
+ const {data:followups}=await db.from("intelligence_ai_analysis").select("followup, intelligence_entries!inner(client_id,category)").eq("intelligence_entries.client_id",clientId).eq("state","ready").order("updated_at",{ascending:false}).limit(10);
+ const deeper:Question[]=(followups||[]).flatMap((f:any)=>{const category=f.intelligence_entries?.category;return typeof f.followup==="string"&&f.followup.trim()&&validCategory(category)?[{category,prompt:f.followup.trim().slice(0,1000),options:[]}]:[];});
  const seen=new Set(questions.map(x=>x.prompt.trim().toLowerCase()));
- const rows=[];for(const x of generated){const key=x.prompt.trim().toLowerCase();if(seen.has(key))continue;seen.add(key);rows.push({client_id:clientId,category:x.category,prompt:x.prompt,options:x.options});if(rows.length>=count)break;}
+ const rows=[];for(const x of [...deeper,...generated]){const key=x.prompt.trim().toLowerCase();if(seen.has(key))continue;seen.add(key);rows.push({client_id:clientId,category:x.category,prompt:x.prompt,options:x.options});if(rows.length>=count)break;}
  if(!rows.length)return {created:0,mode};
  const {data:created,error}=await db.rpc("intelligence_insert_generated",{p_client:clientId,p_rows:rows});if(error)throw error;
  return {created:Number(created||0),mode};
