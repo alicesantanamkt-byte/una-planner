@@ -1,3 +1,5 @@
+import { analyzeContribution } from "@/lib/openai/analyze-intelligence";
+import { after } from "next/server";
 import { replenishIntelligence } from "@/lib/openai/generate-intelligence";
 import { AppShell } from "@/components/AppShell";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
@@ -18,8 +20,8 @@ async function save(form:FormData){
  let category=String(form.get("category")||"");
  if(question){const {data:q}=await db.from("intelligence_questions").select("category,options").eq("id",question).eq("client_id",client.id).eq("active",true).single();if(!q) throw new Error("Pergunta indisponível.");category=q.category;if(q.options.length&&!q.options.includes(answer))throw new Error("Escolha uma opção válida.");}
  if(!validCategory(category)||!answer||answer.length>4000||observation.length>4000)throw new Error("Confira sua resposta.");
- const {error}=await db.from("intelligence_entries").insert({client_id:client.id,question_id:question||null,category,answer,observation:observation||null});if(error)throw new Error("Não foi possível registrar a contribuição.");
- try{await replenishIntelligence(client.id);}catch{ /* resposta permanece salva */ }
+ const {data:entry,error}=await db.from("intelligence_entries").insert({client_id:client.id,question_id:question||null,category,answer,observation:observation||null}).select("id").single();if(error)throw new Error("Não foi possível registrar a contribuição.");
+ after(async()=>{try{await analyzeContribution(entry!.id,client.id);}catch{} try{await replenishIntelligence(client.id);}catch{}});
  revalidatePath("/app/intelligence");revalidatePath("/admin/intelligence");
 }
 export default async function Intelligence(){
