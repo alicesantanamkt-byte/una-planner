@@ -1,6 +1,7 @@
 'use client';
 
 import Link from "next/link";
+import { logout } from "@/app/login/actions";
 import { usePathname } from "next/navigation";
 
 const items = [
@@ -27,6 +28,7 @@ export function AdminSidebar(){
         <span>{item.label}</span>
       </Link>)}
       <Link href="/app"><span className="admin-nav-icon" aria-hidden="true">↗</span><span>Meu painel de cliente</span></Link>
+      <form action={logout} style={{margin:0}}><button type="submit" className="admin-logout" style={{display:"flex",alignItems:"center",gap:10,width:"100%",padding:"11px 12px",background:"transparent",border:0,color:"#fff",font:"inherit",fontSize:12,cursor:"pointer",textAlign:"left"}}><span className="admin-nav-icon" aria-hidden="true">↪</span><span>Sair da conta</span></button></form>
     </nav>
     <div className="admin-sidebar-foot">
       <div className="admin-badge">UNA</div>
