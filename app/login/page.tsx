@@ -13,5 +13,5 @@ export default async function Login({searchParams}:{searchParams:Promise<{error?
       {params.error && <p className="meta" style={{color:"#815851"}}>Não foi possível entrar. Confira e-mail e senha.</p>}
       <button className="btn btn-primary" style={{marginTop:16,width:"100%"}}>Entrar</button>
     </form>
-  </main>
+  <footer style={{marginTop:32,display:"flex",gap:16,flexWrap:"wrap",fontSize:13}}><a href="/privacidade">Política de privacidade</a><a href="/termos">Termos de serviço</a></footer></main>
 }
