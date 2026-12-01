@@ -29,6 +29,7 @@ export async function replenishIntelligence(clientId:string,context?:string){
  }catch{mode="fallback";generated=starter;}
  const seen=new Set(questions.map(x=>x.prompt.trim().toLowerCase()));
  const rows=[];for(const x of generated){const key=x.prompt.trim().toLowerCase();if(seen.has(key))continue;seen.add(key);rows.push({client_id:clientId,category:x.category,prompt:x.prompt,options:x.options});if(rows.length>=count)break;}
- if(rows.length){const {error}=await db.from("intelligence_questions").insert(rows);if(error)throw error;}
- return {created:rows.length,mode};
+ if(!rows.length)return {created:0,mode};
+ const {data:created,error}=await db.rpc("intelligence_insert_generated",{p_client:clientId,p_rows:rows});if(error)throw error;
+ return {created:Number(created||0),mode};
 }
