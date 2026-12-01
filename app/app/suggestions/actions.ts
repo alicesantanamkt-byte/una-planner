@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 import { getClientGoogleCalendar } from "@/lib/google/client-connection";
+import { needsRecording } from "@/lib/production";
 import { generateSuggestions } from "@/lib/suggestion-engine";
 
 async function getOwnedSuggestion(id:string){
@@ -16,7 +17,7 @@ async function getOwnedSuggestion(id:string){
 
   const {data:suggestion,error} = await supabase
     .from("suggested_slots")
-    .select("id,client_id,status,start_datetime,end_datetime,content_item_id,content_items(title),clients!inner(user_id)")
+    .select("id,client_id,status,start_datetime,end_datetime,content_item_id,content_items(title,production_state),clients!inner(user_id)")
     .eq("id",id)
     .eq("clients.user_id",authData.user.id)
     .maybeSingle();
@@ -27,11 +28,12 @@ async function getOwnedSuggestion(id:string){
 
 export async function acceptSuggestion(id:string){
   const suggestion = await getOwnedSuggestion(id);
-  if(suggestion.status !== "suggested") return;
+  if(suggestion.status !== "suggested" || (suggestion as any).content_items?.production_state!=="pending" || new Date(suggestion.start_datetime)<=new Date()) return;
 
   const admin = createAdminSupabaseClient();
   if(!admin) throw new Error("Configuração interna indisponível.");
 
+  const {data:already}=await admin.from("suggested_slots").select("id").eq("content_item_id",suggestion.content_item_id).eq("status","accepted").limit(1);if(already?.length)return;
   const calendar = await getClientGoogleCalendar(suggestion.client_id);
   let googleEventId:string|null = null;
 
@@ -71,12 +73,13 @@ export async function acceptSuggestion(id:string){
   if(updateError) throw updateError;
 
   revalidatePath("/app");
+  revalidatePath("/app/tasks");
   revalidatePath("/app/suggestions");
   revalidatePath("/app/calendar");
 }
 
 export async function rejectSuggestion(id:string, reason?:string){
-  const suggestion = await getOwnedSuggestion(id);
+  const suggestion = await getOwnedSuggestion(id);if(suggestion.status!=="suggested")return;
   const admin = createAdminSupabaseClient();
   if(!admin) throw new Error("Configuração interna indisponível.");
 
@@ -104,7 +107,7 @@ export async function rejectSuggestion(id:string, reason?:string){
 
 export async function requestRecalculation(){
   const supabase = await createServerSupabaseClient();
-  if(!supabase) redirect("/app/suggestions?calc=error");
+  if(!supabase) redirect("/app/tasks?calc=error");
 
   const {data:authData} = await supabase.auth.getUser();
   if(!authData.user) redirect("/login");
@@ -115,14 +118,15 @@ export async function requestRecalculation(){
     .eq("user_id",authData.user.id)
     .maybeSingle();
 
-  if(clientError || !client) redirect("/app/suggestions?calc=error");
+  if(clientError || !client) redirect("/app/tasks?calc=error");
 
   const [{data:contents,error:contentsError},{data:events,error:eventsError},{data:decisions,error:decisionsError}] = await Promise.all([
     supabase
       .from("content_items")
-      .select("id,title,publish_at,estimated_minutes,preferred_location,status")
+      .select("id,title,format,publish_at,estimated_minutes,preferred_location,status")
       .eq("client_id",client.id)
       .in("status",["pending","planned"])
+      .eq("production_state","pending")
       .not("publish_at","is",null)
       .order("publish_at",{ascending:true}),
     supabase
@@ -137,8 +141,8 @@ export async function requestRecalculation(){
       .in("status",["accepted","rejected"])
   ]);
 
-  if(contentsError || eventsError || decisionsError) redirect("/app/suggestions?calc=error");
-  if(!(contents || []).length) redirect("/app/suggestions?calc=empty");
+  if(contentsError || eventsError || decisionsError) redirect("/app/tasks?calc=error");
+  if(!(contents || []).length) redirect("/app/tasks?calc=empty");
 
   try{
     const acceptedContentIds = new Set(
@@ -155,7 +159,7 @@ export async function requestRecalculation(){
       rejectedTimesByContent.set(row.content_item_id,list);
     }
 
-    const pendingContents = (contents || []).filter((c:any)=>!acceptedContentIds.has(c.id));
+    const pendingContents = (contents || []).filter((c:any)=>!acceptedContentIds.has(c.id)&&needsRecording(c.format)&&new Date(c.publish_at)>new Date());
 
     const generated = generateSuggestions(
       pendingContents,
@@ -165,7 +169,7 @@ export async function requestRecalculation(){
     );
 
     const admin = createAdminSupabaseClient();
-    if(!admin) redirect("/app/suggestions?calc=error");
+    if(!admin) redirect("/app/tasks?calc=error");
 
     const {error:deleteError} = await admin
       .from("suggested_slots")
@@ -191,10 +195,10 @@ export async function requestRecalculation(){
 
     revalidatePath("/app");
     revalidatePath("/app/suggestions");
-    redirect(`/app/suggestions?calc=${rows.length ? "ok" : "none"}&count=${rows.length}`);
+    redirect(`/app/tasks?calc=${rows.length ? "ok" : "none"}&count=${rows.length}`);
   }catch(error:any){
     if(error?.digest?.startsWith?.("NEXT_REDIRECT")) throw error;
     console.error("Suggestion recalculation failed",error);
-    redirect("/app/suggestions?calc=error");
+    redirect("/app/tasks?calc=error");
   }
 }
