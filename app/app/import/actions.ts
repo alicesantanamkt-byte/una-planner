@@ -32,12 +32,14 @@ export async function importOwnCalendar(formData:FormData){
 
   const {data:existing,error:existingError} = await supabase
     .from("content_items")
-    .select("title,format,publish_at")
+    .select("id,title,format,publish_at,metadata_json")
     .eq("client_id",client.id);
   if(existingError) redirect("/app/import?error=db");
 
   const existingSet = new Set((existing || []).map((item:any)=>fingerprint(item.title,item.format,item.publish_at)));
   const seen = new Set<string>();
+  let enriched=0;
+  for(const item of items){const match=(existing||[]).find(x=>fingerprint(x.title,x.format,x.publish_at)===fingerprint(item.title,item.format||null,item.publishAt||null));if(match&&Object.keys(item.development||{}).length){const {error}=await supabase.from("content_items").update({metadata_json:{...(match.metadata_json||{}),development:item.development}}).eq("id",match.id).eq("client_id",client.id);if(error)redirect("/app/import?error=db");enriched++;}}
   const rows = items
     .filter(item=>{
       const key=fingerprint(item.title,item.format || null,item.publishAt || null);
@@ -52,6 +54,7 @@ export async function importOwnCalendar(formData:FormData){
       publish_at:item.publishAt || null,
       estimated_minutes:item.estimatedMinutes || 15,
       preferred_location:item.preferredLocation || null,
+      metadata_json:{development:item.development||{}},
       status:"pending"
     }));
 
@@ -65,5 +68,5 @@ export async function importOwnCalendar(formData:FormData){
   revalidatePath("/app/month");
   revalidatePath("/app/tasks");
   revalidatePath("/app/suggestions");
-  redirect(`/app/import?imported=${rows.length}&skipped=${skipped}`);
+  redirect(`/app/import?imported=${rows.length}&skipped=${skipped}&enriched=${enriched}`);
 }
