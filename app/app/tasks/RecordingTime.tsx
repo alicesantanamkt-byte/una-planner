@@ -1,0 +1,7 @@
+"use client";
+import {useState,useTransition} from "react";
+import {rescheduleRecording} from "./reschedule";
+export function RecordingTime({id,scheduled}:{id:string;scheduled?:string}){
+ const [open,setOpen]=useState(false),[date,setDate]=useState(""),[clock,setClock]=useState(""),[message,setMessage]=useState(""),[pending,startTransition]=useTransition();
+ return <div style={{marginTop:12}}><button type="button" className="btn btn-soft" onClick={()=>setOpen(!open)}>{scheduled?"Alterar horário":"Escolher meu horário"}</button>{open&&<form onSubmit={e=>{e.preventDefault();startTransition(async()=>{try{const r=await rescheduleRecording(id,date,clock);setMessage(r.message);if(r.ok)setOpen(false);}catch{setMessage("Não foi possível salvar.");}});}}><p className="meta">O horário deve estar livre e terminar antes da publicação.</p><div className="form-grid"><label>Data<input type="date" required value={date} onChange={e=>setDate(e.target.value)}/></label><label>Horário<input type="time" required value={clock} onChange={e=>setClock(e.target.value)}/></label></div><button className="btn btn-primary" disabled={pending}>{pending?"Salvando...":"Confirmar horário"}</button></form>}{message&&<p role="status" className="meta">{message}</p>}</div>;
+}

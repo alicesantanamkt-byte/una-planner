@@ -1,5 +1,6 @@
 'use server';
 
+import { replenishIntelligence } from "@/lib/openai/generate-intelligence";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
@@ -79,9 +80,12 @@ export async function createClientInvite(formData:FormData){
     clientId = newClient.id;
   }
 
+  let intelligence="ready";
+  try{const result=await replenishIntelligence(clientId!,String(formData.get("intelligenceContext")||""));intelligence=result.mode;}catch{intelligence="error";}
+  revalidatePath("/admin/intelligence");
   revalidatePath("/admin");
   revalidatePath("/admin/clients");
-  redirect(`/admin/clients/${clientId}?invite=sent`);
+  redirect(`/admin/clients/${clientId}?invite=sent&intelligence=${intelligence}`);
 }
 
 export async function sendPasswordReset(clientId:string){
