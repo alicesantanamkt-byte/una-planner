@@ -28,11 +28,11 @@ const groups = [
       {label:"Sugestões de uso",href:"/app/assets/matches"}
     ]
   },
-  {label:"Inteligência de conteúdo",href:"/app/intelligence",icon:"◇",children:[]},
+  {label:"Inteligência",href:"/app/intelligence",icon:"◇",children:[]},
   {label:"Configurações", href:"/app/settings", icon:"⚙", children:[]}
 ];
 
-export function Sidebar(){
+export function Sidebar({isAdmin=false}:{isAdmin?:boolean}){
   const pathname = usePathname();
 
   function exactActive(href:string){
@@ -63,6 +63,7 @@ export function Sidebar(){
           >{child.label}</Link>)}
         </div>}
       </div>)}
+      {isAdmin&&<Link href="/admin" className="nav-parent"><span className="nav-icon" aria-hidden="true">↗</span><span>Área administrativa</span></Link>}
     </nav>
 
     <div className="sidebar-footer">
