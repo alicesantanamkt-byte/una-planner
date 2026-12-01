@@ -1,3 +1,4 @@
+import { replenishIntelligence } from "@/lib/openai/generate-intelligence";
 import { AppShell } from "@/components/AppShell";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
@@ -18,10 +19,12 @@ async function save(form:FormData){
  if(question){const {data:q}=await db.from("intelligence_questions").select("category,options").eq("id",question).eq("client_id",client.id).eq("active",true).single();if(!q) throw new Error("Pergunta indisponível.");category=q.category;if(q.options.length&&!q.options.includes(answer))throw new Error("Escolha uma opção válida.");}
  if(!validCategory(category)||!answer||answer.length>4000||observation.length>4000)throw new Error("Confira sua resposta.");
  const {error}=await db.from("intelligence_entries").insert({client_id:client.id,question_id:question||null,category,answer,observation:observation||null});if(error)throw new Error("Não foi possível registrar a contribuição.");
+ try{await replenishIntelligence(client.id);}catch{ /* resposta permanece salva */ }
  revalidatePath("/app/intelligence");revalidatePath("/admin/intelligence");
 }
 export default async function Intelligence(){
  const {db,client}=await context();
+ try{await replenishIntelligence(client.id);}catch{ /* mantém acesso às perguntas existentes */ }
  const [q,e]=await Promise.all([db.from("intelligence_questions").select("*").eq("client_id",client.id).eq("active",true).order("created_at",{ascending:false}),db.from("intelligence_entries").select("*").eq("client_id",client.id).order("created_at",{ascending:false})]);
  if(q.error||e.error)return <AppShell><h1>Inteligência de conteúdo</h1><p>Área temporariamente indisponível.</p></AppShell>;
  const entries=e.data||[];const pending=(q.data||[]).filter(x=>!entries.some(y=>y.question_id===x.id));
