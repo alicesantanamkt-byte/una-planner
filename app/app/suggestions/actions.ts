@@ -34,6 +34,7 @@ export async function acceptSuggestion(id:string){
   if(!admin) throw new Error("Configuração interna indisponível.");
 
   const {data:already}=await admin.from("suggested_slots").select("id").eq("content_item_id",suggestion.content_item_id).eq("status","accepted").limit(1);if(already?.length)return;
+  try {
   const calendar = await getClientGoogleCalendar(suggestion.client_id);
   let googleEventId:string|null = null;
 
@@ -41,12 +42,13 @@ export async function acceptSuggestion(id:string){
     const inserted = await calendar.events.insert({
       calendarId:"primary",
       requestBody:{
+        id:"una"+suggestion.id.replace(/-/g,""),
         summary:`Gravação UNA · ${(suggestion as any).content_items?.title || "Conteúdo"}`,
         description:"Evento criado automaticamente pelo UNA Planner.",
         start:{dateTime:suggestion.start_datetime,timeZone:"America/Sao_Paulo"},
         end:{dateTime:suggestion.end_datetime,timeZone:"America/Sao_Paulo"}
       }
-    });
+    }).catch(async (err:any)=>{if(Number(err?.response?.status||err?.code)===409)return calendar.events.get({calendarId:"primary",eventId:"una"+suggestion.id.replace(/-/g,"")});throw err;});
     googleEventId = inserted.data.id || null;
 
     if(googleEventId){
@@ -76,6 +78,8 @@ export async function acceptSuggestion(id:string){
   revalidatePath("/app/tasks");
   revalidatePath("/app/suggestions");
   revalidatePath("/app/calendar");
+  return {ok:true};
+  }catch(err:any){const grant=err?.response?.data?.error==="invalid_grant"||err?.message==="invalid_grant";console.error("Recording confirmation failed",{code:grant?"invalid_grant":"calendar_or_database_error",status:Number(err?.response?.status)||undefined});return {ok:false,message:grant?"A autorização do Google Agenda expirou. Reconecte sua conta nas Configurações e tente novamente. O horário não foi confirmado.":"Não foi possível confirmar a gravação. Confira sua agenda e tente novamente."};}
 }
 
 export async function rejectSuggestion(id:string, reason?:string){
@@ -103,6 +107,7 @@ export async function rejectSuggestion(id:string, reason?:string){
 
   revalidatePath("/app");
   revalidatePath("/app/suggestions");
+  revalidatePath("/app/tasks");
 }
 
 export async function requestRecalculation(){
