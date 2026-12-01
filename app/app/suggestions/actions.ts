@@ -119,7 +119,7 @@ export async function requestRecalculation(){
 
   const {data:client,error:clientError} = await supabase
     .from("clients")
-    .select("id,work_start_time,work_end_time,active_weekdays")
+    .select("id,work_start_time,work_end_time,active_weekdays,recording_mode")
     .eq("user_id",authData.user.id)
     .maybeSingle();
 
@@ -203,7 +203,7 @@ export async function requestRecalculation(){
     redirect(`/app/tasks?calc=${rows.length ? "ok" : "none"}&count=${rows.length}`);
   }catch(error:any){
     if(error?.digest?.startsWith?.("NEXT_REDIRECT")) throw error;
-    console.error("Suggestion recalculation failed",error);
+    console.error("Suggestion recalculation failed");
     redirect("/app/tasks?calc=error");
   }
 }
