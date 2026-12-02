@@ -1,8 +1,7 @@
 import { google } from "googleapis";
 
 export const GOOGLE_CALENDAR_SCOPES = [
-  "https://www.googleapis.com/auth/calendar.readonly",
-  "https://www.googleapis.com/auth/calendar.events"
+  "https://www.googleapis.com/auth/calendar.events.owned"
 ];
 
 export function getGoogleOAuthClient() {
@@ -21,7 +20,7 @@ export function getAuthorizationUrl(state:string) {
   const client = getGoogleOAuthClient();
   return client.generateAuthUrl({
     access_type: "offline",
-    include_granted_scopes: true,
+    include_granted_scopes: false,
     prompt: "consent",
     scope: GOOGLE_CALENDAR_SCOPES,
     state
