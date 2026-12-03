@@ -32,7 +32,7 @@ export async function POST(request:NextRequest){
     await ensureGoogleCalendarWatch(connection.client_id);
     return new NextResponse(null,{status:204});
   }catch(error){
-    console.error("Google Calendar webhook sync failed",error);
+    console.error("Google Calendar webhook sync failed");
     return new NextResponse(null,{status:500});
   }
 }
