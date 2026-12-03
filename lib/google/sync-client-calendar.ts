@@ -30,6 +30,7 @@ export async function syncClientGoogleCalendar(clientId:string){
         singleEvents:true,
         showDeleted:true,
         maxResults:250,
+        fields:"nextPageToken,nextSyncToken,items(id,status,summary,start,end,location)",
         pageToken,
         syncToken:connection.sync_token || undefined,
         timeMin:initialSync ? new Date(now-30*86400000).toISOString() : undefined,
@@ -37,6 +38,10 @@ export async function syncClientGoogleCalendar(clientId:string){
       });
 
       const rows:any[]=[];
+      const ids=(result.data.items || []).flatMap(e=>e.id?[e.id]:[]);
+      const {data:existing,error:existingError}=ids.length?await admin.from("calendar_events").select("external_id,protected,capture_allowed,metadata_json").eq("client_id",clientId).eq("source","google").in("external_id",ids):{data:[],error:null};
+      if(existingError) throw existingError;
+      const prior=new Map((existing||[]).map(e=>[e.external_id,e]));
       const cancelledIds:string[]=[];
       for(const event of result.data.items || []){
         if(!event.id) continue;
@@ -47,6 +52,8 @@ export async function syncClientGoogleCalendar(clientId:string){
         const start=event.start?.dateTime || event.start?.date;
         const end=event.end?.dateTime || event.end?.date;
         if(!start || !end) continue;
+        const old=prior.get(event.id);
+        const meta=old?.metadata_json;
         rows.push({
           client_id:clientId,
           source:"google",
@@ -55,9 +62,9 @@ export async function syncClientGoogleCalendar(clientId:string){
           start_datetime:new Date(start).toISOString(),
           end_datetime:new Date(end).toISOString(),
           location:event.location || null,
-          protected:false,
-          capture_allowed:true,
-          metadata_json:{htmlLink:event.htmlLink,status:event.status,attendees:event.attendees?.length || 0}
+          protected:old?.protected ?? false,
+          capture_allowed:old?.capture_allowed ?? false,
+          metadata_json:{...(meta?.created_by_una===true?{created_by_una:true,suggestion_id:meta.suggestion_id}:{}),status:event.status}
         });
       }
 
