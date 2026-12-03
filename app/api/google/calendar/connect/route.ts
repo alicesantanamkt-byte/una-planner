@@ -12,11 +12,12 @@ export async function GET() {
 
   const state = crypto.randomBytes(24).toString("hex");
 
-  await supabase.from("oauth_states").insert({
+  const {error:stateError}=await supabase.from("oauth_states").insert({
     user_id: authData.user.id,
     provider: "google_calendar",
     state
   });
 
+  if(stateError) return NextResponse.redirect(new URL("/app/settings?google=state_error",process.env.APP_URL));
   return NextResponse.redirect(getAuthorizationUrl(state));
 }
