@@ -22,6 +22,7 @@ export async function GET(request:NextRequest) {
   const {data:stateRow} = await supabase
     .from("oauth_states")
     .select("id,user_id")
+    .gte("created_at",new Date(Date.now()-10*60*1000).toISOString())
     .eq("provider","google_calendar")
     .eq("state",state)
     .eq("user_id",authData.user.id)
@@ -29,9 +30,11 @@ export async function GET(request:NextRequest) {
 
   if (!stateRow) return NextResponse.redirect(new URL("/app/settings?google=state_error", process.env.APP_URL));
 
-  await supabase.from("oauth_states").delete().eq("id",stateRow.id);
+  const {data:consumed,error:consumeError}=await supabase.from("oauth_states").delete().eq("id",stateRow.id).eq("user_id",authData.user.id).select("id").maybeSingle();
+  if(consumeError || !consumed) return NextResponse.redirect(new URL("/app/settings?google=state_error",process.env.APP_URL));
 
-  const tokens = await exchangeCodeForTokens(code);
+  let tokens:Awaited<ReturnType<typeof exchangeCodeForTokens>>;
+  try{tokens=await exchangeCodeForTokens(code);}catch{console.error("Google Calendar authorization exchange failed");return NextResponse.redirect(new URL("/app/settings?google=invalid",process.env.APP_URL));}
   const encryptedAccess = tokens.access_token ? encryptSecret(tokens.access_token) : null;
   const encryptedRefresh = tokens.refresh_token ? encryptSecret(tokens.refresh_token) : null;
 
@@ -60,7 +63,7 @@ export async function GET(request:NextRequest) {
     await syncClientGoogleCalendar(client.id);
     await ensureGoogleCalendarWatch(client.id);
   }catch(error){
-    console.error("Initial Google Calendar automatic sync setup failed",error);
+    console.error("Initial Google Calendar automatic sync setup failed");
   }
 
   return NextResponse.redirect(new URL("/app/settings?google=connected", process.env.APP_URL));
