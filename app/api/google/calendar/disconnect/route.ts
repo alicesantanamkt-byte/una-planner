@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
+import { decryptSecret } from "@/lib/crypto";
 import { getClientGoogleCalendar } from "@/lib/google/client-connection";
 
 export async function POST(){
@@ -22,7 +23,7 @@ export async function POST(){
   if(!admin) return NextResponse.json({error:"Configuração interna indisponível."},{status:503});
   const {data:connection,error:connectionError}=await admin
     .from("calendar_connections")
-    .select("watch_channel_id,watch_resource_id")
+    .select("watch_channel_id,watch_resource_id,refresh_token_encrypted,access_token_encrypted")
     .eq("client_id",client.id)
     .eq("provider","google")
     .maybeSingle();
@@ -35,6 +36,27 @@ export async function POST(){
         await calendar.channels.stop({requestBody:{id:connection.watch_channel_id,resourceId:connection.watch_resource_id}});
       }
     }catch{}
+  }
+
+  // Revoke the grant before removing local credentials. Never log tokens.
+  if(connection){
+    const encrypted=connection.refresh_token_encrypted || connection.access_token_encrypted;
+    if(encrypted){
+      try{
+        const token=decryptSecret(encrypted);
+        const response=await fetch("https://oauth2.googleapis.com/revoke",{
+          method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},
+          body:new URLSearchParams({token}),signal:AbortSignal.timeout(10000)
+        });
+        if(!response.ok){
+          const result=await response.json().catch(()=>({}));
+          if(response.status!==400 || result.error!=="invalid_token")
+            return NextResponse.json({error:"Não foi possível revogar o acesso no Google. Tente novamente."},{status:502});
+        }
+      }catch{
+        return NextResponse.json({error:"Não foi possível revogar o acesso no Google. Tente novamente."},{status:502});
+      }
+    }
   }
 
   const {error}=await admin
