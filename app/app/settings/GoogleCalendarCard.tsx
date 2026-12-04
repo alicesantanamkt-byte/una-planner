@@ -21,6 +21,7 @@ function formatDateTime(value?:string|null){
 
 export function GoogleCalendarCard({connected,lastSyncedAt,autoSyncEnabled=true,watchExpiration}:Props) {
   const [disconnecting,setDisconnecting]=useState(false);
+  const [purging,setPurging]=useState(false);
   const [syncing,setSyncing] = useState(false);
   const [message,setMessage] = useState("");
   const [lastSync,setLastSync] = useState(lastSyncedAt || null);
@@ -78,6 +79,12 @@ export function GoogleCalendarCard({connected,lastSyncedAt,autoSyncEnabled=true,
     try{const result=await fetch("/api/google/calendar/disconnect",{method:"POST",signal:AbortSignal.timeout(30000)});const data=await result.json();if(result.ok&&data.ok){window.location.reload();return;}setMessage(data.error||"Não foi possível desconectar.");}catch{setMessage("Não foi possível desconectar. Tente novamente.");}finally{setDisconnecting(false);}
   }
 
+  async function purge(){
+    if(!confirm("Excluir as cópias dos compromissos pessoais importados do Google Agenda? Os eventos originais no Google e as gravações da UNA serão preservados."))return;
+    setPurging(true);setMessage("");
+    try{const result=await fetch("/api/google/calendar/purge",{method:"POST",signal:AbortSignal.timeout(30000)});const data=await result.json();setMessage(result.ok&&data.ok?`${data.removed} compromisso(s) importado(s) excluído(s).`:data.error||"Não foi possível excluir os dados.");}catch{setMessage("Não foi possível concluir a exclusão. Tente novamente.");}finally{setPurging(false);}
+  }
+
   return <div className="card" style={{marginTop:18}}>
     <h3>Google Agenda</h3>
     <p className="meta">
@@ -102,6 +109,7 @@ export function GoogleCalendarCard({connected,lastSyncedAt,autoSyncEnabled=true,
         <span className="pill pill-ok">conectado</span>
       </div>
     )}
+    {!connected && <div style={{marginTop:14}}><button type="button" className="btn btn-soft" disabled={purging} onClick={purge}>{purging?"Excluindo...":"Excluir dados importados da agenda"}</button><p className="meta">Remove as cópias dos compromissos pessoais importados, sem apagar os eventos no Google ou as gravações da UNA.</p></div>}
     {message && <p role="status" className="meta">{message}</p>}
   </div>;
 }
